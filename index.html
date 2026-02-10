@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RealTime Private App</title>
+    <link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogIlJlYWxUaW1lIENoYXQgQXBwIiwKICAic2hvcnRfbmFtZSI6ICJDaGF0QXBwIiwKICAic3RhcnRfdXJsIjogIi4iLAogICJkaXNwbGF5IjogInN0YW5kYWxvbmUiLAogICJiYWNrZ3JvdW5kX2NvbG9yIjogIiNmZmZmZmYiLAogICJ0aGVtZV9jb2xvciI6ICIjMDc1ZTU0IiwKICAiaWNvbnMiOiBbCiAgICB7CiAgICAgICJzcmMiOiAiaHR0cHM6Ly9jZG4taWNvbnMtcG5nLmZsaXRpY29uLmNvbS81MTIvMTI0LzEyNDA0NS5wbmciLAogICAgICAic2l6ZXMiOiAiNTEyeDUxMiIsCiAgICAgICJ0eXBlIjogImltYWdlL3BuZyIKICAgIH0KICBdCn0=">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-storage-compat.js"></script>
+    
+    <style>
+        .chat-bg { background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); }
+        .active-user { background-color: #e2f8ff; border-right: 4px solid #00a884; }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans h-screen flex flex-col">
+
+    <div id="login-box" class="fixed inset-0 bg-white z-50 flex flex-col items-center justify-center p-6 text-center">
+        <img src="https://cdn-icons-png.flaticon.com/512/124/124034.png" class="w-20 mb-4">
+        <h2 class="text-2xl font-bold text-green-700">কুইক রেজিস্ট্রেশন</h2>
+        <p class="text-gray-500 mb-6">নাম লিখলেই আইডি ওপেন হয়ে যাবে</p>
+        <input type="text" id="my-name" class="border-2 border-green-500 p-3 rounded-xl w-full max-w-sm mb-4 outline-none" placeholder="আপনার নাম...">
+        <button onclick="login()" class="bg-green-600 hover:bg-green-700 text-white px-12 py-3 rounded-xl font-bold transition shadow-lg">অ্যাপটি শুরু করুন</button>
+    </div>
+
+    <div id="main-app" class="hidden flex flex-col md:flex-row h-full overflow-hidden">
+        <div class="w-full md:w-80 bg-white border-r flex flex-col shadow-xl">
+            <div class="p-4 bg-green-800 text-white flex justify-between items-center">
+                <span class="font-bold">চ্যাট লিস্ট</span>
+                <span id="my-status" class="text-xs bg-green-500 px-2 py-1 rounded">Online</span>
+            </div>
+            <div id="user-list" class="flex-1 overflow-y-auto">
+                </div>
+        </div>
+
+        <div id="chat-window" class="flex-1 flex flex-col hidden chat-bg bg-repeat">
+            <header class="p-4 bg-white shadow-md flex justify-between items-center z-10">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center font-bold" id="user-avatar">?</div>
+                    <span id="chat-with-name" class="font-bold text-gray-800">কাউকে সিলেক্ট করুন</span>
+                </div>
+                <div class="flex gap-4">
+                    <button onclick="initiateCall()" class="bg-green-100 text-green-700 p-2 rounded-full hover:bg-green-200 transition">📞</button>
+                </div>
+            </header>
+            
+            <div id="messages" class="flex-1 p-6 overflow-y-auto flex flex-col space-y-3"></div>
+
+            <div class="p-4 bg-white/90 backdrop-blur flex gap-3 items-center shadow-inner">
+                <input type="file" id="fileInput" class="hidden" onchange="sendPhoto()">
+                <button onclick="document.getElementById('fileInput').click()" class="text-gray-500 hover:text-green-600 text-2xl">📎</button>
+                <input type="text" id="msgInput" class="flex-1 border p-3 rounded-full bg-gray-50 focus:bg-white outline-none" placeholder="মেসেজ লিখুন...">
+                <button onclick="sendPrivateMessage()" class="bg-green-600 text-white p-3 rounded-full shadow-md">➤</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="call-ui" class="fixed inset-0 bg-green-900/95 hidden z-[100] flex flex-col items-center justify-center text-white">
+        <div class="w-32 h-32 bg-white/20 rounded-full animate-pulse flex items-center justify-center mb-8">
+            <span class="text-5xl">📞</span>
+        </div>
+        <h2 id="caller-info" class="text-3xl font-light mb-12 italic text-center px-4">কেউ কল দিচ্ছে...</h2>
+        <div class="flex gap-16">
+            <button onclick="acceptCall()" class="bg-green-500 hover:bg-green-600 p-6 rounded-full shadow-2xl">Accept</button>
+            <button onclick="rejectCall()" class="bg-red-500 hover:bg-red-600 p-6 rounded-full shadow-2xl">Reject</button>
+        </div>
+    </div>
+
+    <script>
+        // Firebase Config
+        const firebaseConfig = {
+            apiKey: "AIzaSyATxne5IejhbvXQ4nRAI_ggfR1LzSrx1Fo",
+            authDomain: "sasta-bazaar-5a1f6.firebaseapp.com",
+            databaseURL: "https://sasta-bazaar-5a1f6-default-rtdb.firebaseio.com",
+            projectId: "sasta-bazaar-5a1f6",
+            storageBucket: "sasta-bazaar-5a1f6.firebasestorage.app",
+            messagingSenderId: "109171472455",
+            appId: "1:109171472455:web:e1a20952f4bcb56e0a5962"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const storage = firebase.storage();
+
+        let myName = "";
+        let targetUser = "";
+        let currentRoomRef = null;
+
+        function login() {
+            myName = document.getElementById('my-name').value.trim();
+            if(!myName) return alert("দয়া করে আপনার নাম দিন");
+            
+            document.getElementById('login-box').classList.add('hidden');
+            document.getElementById('main-app').classList.remove('hidden');
+            
+            // Go Online & Store User
+            db.ref('users/' + myName).set({ status: "online", time: Date.now() });
+            db.ref('users/' + myName).onDisconnect().remove(); // অফলাইন হলে মুছে যাবে (প্রাইভেসি)
+
+            loadOnlineUsers();
+            listenForCalls();
+        }
+
+        function loadOnlineUsers() {
+            db.ref('users').on('value', snap => {
+                const list = document.getElementById('user-list');
+                list.innerHTML = "";
+                snap.forEach(user => {
+                    if(user.key !== myName) {
+                        const div = document.createElement('div');
+                        div.className = "p-4 border-b flex items-center gap-3 cursor-pointer hover:bg-gray-50 transition";
+                        div.innerHTML = `<div class="w-10 h-10 bg-green-500 rounded-full text-white flex items-center justify-center font-bold">${user.key[0].toUpperCase()}</div> <div><p class='font-bold text-gray-700'>${user.key}</p><p class='text-xs text-green-500'>Online</p></div>`;
+                        div.onclick = () => selectTarget(user.key, div);
+                        list.appendChild(div);
+                    }
+                });
+            });
+        }
+
+        function selectTarget(name, el) {
+            targetUser = name;
+            document.querySelectorAll('#user-list div').forEach(d => d.classList.remove('active-user'));
+            el.classList.add('active-user');
+            
+            document.getElementById('chat-window').classList.remove('hidden');
+            document.getElementById('chat-with-name').innerText = targetUser;
+            document.getElementById('user-avatar').innerText = targetUser[0].toUpperCase();
+
+            // Room ID logic: "User1_User2" (Alphabetical order so both users join same room)
+            const roomID = [myName, targetUser].sort().join("_");
+            if(currentRoomRef) currentRoomRef.off();
+            
+            document.getElementById('messages').innerHTML = "";
+            currentRoomRef = db.ref('private_chats/' + roomID);
+            listenForMessages();
+        }
+
+        function sendPrivateMessage() {
+            const val = document.getElementById('msgInput').value;
+            if(!val || !targetUser) return;
+            currentRoomRef.push({ from: myName, text: val, type: 'text', time: Date.now() });
+            document.getElementById('msgInput').value = "";
+        }
+
+        function sendPhoto() {
+            const file = document.getElementById('fileInput').files[0];
+            if(!file) return;
+            const ref = storage.ref('private_uploads/' + Date.now() + "_" + file.name);
+            ref.put(file).then(s => s.ref.getDownloadURL()).then(url => {
+                currentRoomRef.push({ from: myName, text: url, type: 'photo', time: Date.now() });
+            });
+        }
+
+        function listenForMessages() {
+            currentRoomRef.on('child_added', snap => {
+                const data = snap.val();
+                const div = document.createElement('div');
+                const isMe = data.from === myName;
+                
+                div.className = isMe ? "self-end bg-green-600 text-white p-3 rounded-2xl rounded-tr-none max-w-[80%] shadow-md" : "self-start bg-white text-gray-800 p-3 rounded-2xl rounded-tl-none max-w-[80%] shadow-md";
+                
+                if(data.type === 'photo') {
+                    div.innerHTML = `<img src="${data.text}" class="rounded-lg w-full max-w-[200px]">`;
+                } else {
+                    div.innerText = data.text;
+                }
+                document.getElementById('messages').appendChild(div);
+                document.getElementById('messages').scrollTop = document.getElementById('messages').scrollHeight;
+            });
+        }
+
+        // Calling Logic
+        function initiateCall() {
+            db.ref('calls/' + targetUser).set({ caller: myName, status: 'ringing' });
+        }
+
+        function listenForCalls() {
+            db.ref('calls/' + myName).on('value', snap => {
+                const call = snap.val();
+                if(call && call.status === 'ringing') {
+                    document.getElementById('caller-info').innerText = call.caller + " আপনাকে কল দিচ্ছে...";
+                    document.getElementById('call-ui').classList.remove('hidden');
+                } else {
+                    document.getElementById('call-ui').classList.add('hidden');
+                }
+            });
+        }
+
+        function rejectCall() {
+            db.ref('calls/' + myName).remove();
+        }
+
+        function acceptCall() {
+            alert("কলটি রিসিভ হয়েছে। কথা বলুন...");
+            // এখানে WebRTC কোড বসিয়ে রিয়েল ভিডিও/অডিও করা যাবে।
+        }
+
+        // PWA Install Prompt
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            console.log("App is ready to install");
+        });
+    </script>
+</body>
+</html>
